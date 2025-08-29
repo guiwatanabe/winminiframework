@@ -27,16 +27,26 @@ int main() {
 
     WSADATA wsaData;
     if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
-        std::cout << "[!] Winsock WSAStartup failed, exiting." << std::endl;
+        std::cerr << "[!] Winsock WSAStartup failed, exiting." << std::endl;
         return -1;
     }
 
     shutdownEvent = WSACreateEvent();
+    if (!shutdownEvent) {
+        std::cerr << "[!] Failed to create shutdown event." << std::endl;
+        WSACleanup();
+        return -1;
+    }
 
     Config& config = Config::getInstance();
     std::filesystem::path cwdPath = std::filesystem::current_path();
     std::filesystem::path configPath = cwdPath / "config.json";
-    bool fileLoaded = config.loadFile(configPath.string());
+    if (!config.loadFile(configPath.string())) {
+        WSACloseEvent(shutdownEvent);
+        WSACleanup();
+        return -1;
+    }
+
     config.outputConfig();
 
     Router& router = Router::getInstance();
@@ -60,6 +70,8 @@ int main() {
     }
     catch (const std::runtime_error& e) {
         std::cerr << "[!] Server failed to start: " << e.what() << std::endl;
+
+        WSACloseEvent(shutdownEvent);
         WSACleanup();
         return -1;
     }
